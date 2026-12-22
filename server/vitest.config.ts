@@ -9,7 +9,6 @@ export default defineConfig({
           name: 'db',
           include: ['test/*.db.test.ts'],
           globalSetup: ['test/db.setup.ts'],
-          fileParallelism: false,
           testTimeout: 30_000,
         },
       },

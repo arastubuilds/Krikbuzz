@@ -1,6 +1,7 @@
-import { toBallMessage, type BallMessage, type BallRow } from './db/balls.js';
+import { toBallMessage, type BallRow } from './db/balls.js';
 import { transaction, type Client, type Pool } from './db/pool.js';
 import { GENERATOR_VERSION } from './engine/generate.js';
+import type { BallMessage } from './protocol.js';
 
 export interface SimulatorOptions {
   matchId: string;

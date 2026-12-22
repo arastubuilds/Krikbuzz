@@ -1,18 +1,20 @@
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { ballsSince, type BallMessage } from '../src/db/balls.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ballsSince } from '../src/db/balls.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Pool } from '../src/db/pool.js';
 import { ensureScriptPool } from '../src/db/scripts.js';
 import { replay } from '../src/engine/scoring.js';
 import type { Team } from '../src/engine/types.js';
+import type { BallMessage } from '../src/protocol.js';
 import { ensureMatch, startSimulator, tick } from '../src/simulator.js';
+import { databaseUrl } from './databases.js';
 
 const POOL_SIZE = 3;
 let pool: Pool;
 const options = (matchId: string, intervalMs = 0) => ({ matchId, intervalMs, poolSize: POOL_SIZE });
 
 beforeAll(async () => {
-  pool = createPool(inject('databaseUrl'));
+  pool = createPool(databaseUrl('simulator'));
   await Promise.all([migrate(pool), migrate(pool)]); // Two servers starting together.
   await Promise.all([ensureScriptPool(pool, POOL_SIZE), ensureScriptPool(pool, POOL_SIZE)]);
 });

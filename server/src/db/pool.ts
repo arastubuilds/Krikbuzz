@@ -6,10 +6,10 @@ pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 export type Pool = pg.Pool;
 export type Client = pg.PoolClient;
 
-export function createPool(connectionString: string): Pool {
+export function createPool(connectionString: string, max = 10): Pool {
   const pool = new pg.Pool({
     connectionString,
-    max: 10,
+    max,
     connectionTimeoutMillis: 5_000,
     query_timeout: 10_000,
   });
