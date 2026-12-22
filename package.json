@@ -1,0 +1,17 @@
+{
+  "name": "krikbuzz",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "packageManager": "pnpm@10.18.3",
+  "scripts": {
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "dev": "pnpm --filter @krikbuzz/server dev",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @krikbuzz/server start",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:unit": "pnpm --filter @krikbuzz/server test:unit"
+  }
+}
