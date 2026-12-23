@@ -23,7 +23,8 @@ export async function matchDetails(pool: Pool, id: string | null = null): Promis
             latest.event AS last_event, previous.result AS previous_result
      FROM matches m
      LEFT JOIN LATERAL (
-       SELECT id, script_id FROM runs WHERE match_id = m.id ORDER BY id DESC LIMIT 1
+       -- The next run exists before its first ball. It is not public until then.
+       SELECT id, script_id FROM runs WHERE match_id = m.id AND next_idx > 0 ORDER BY id DESC LIMIT 1
      ) run ON true
      LEFT JOIN scripts s ON s.id = run.script_id
      LEFT JOIN balls first ON first.run_id = run.id AND first.idx = 0

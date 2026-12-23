@@ -39,7 +39,7 @@ const simulator = startSimulator(
   simulatorPool,
   { matchId: DEMO_MATCH, intervalMs: config.BALL_INTERVAL_MS, poolSize: config.SCRIPT_POOL_SIZE },
   (ball) => {
-    void server.hub.publish(ball);
+    void server.announce(ball);
     logHighlights(ball);
   },
 );

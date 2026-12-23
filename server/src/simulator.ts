@@ -25,7 +25,8 @@ export async function ensureMatch(pool: Pool, id: string, name: string): Promise
  */
 export async function tick(pool: Pool, { matchId, intervalMs, poolSize }: SimulatorOptions): Promise<TickResult> {
   return transaction(pool, async (db) => {
-    const match = await db.query<{ last_seq: number }>('SELECT last_seq FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
+    // NO KEY, so saving a chat message, which refers to this row, never waits or makes us wait.
+    const match = await db.query<{ last_seq: number }>('SELECT last_seq FROM matches WHERE id = $1 FOR NO KEY UPDATE', [matchId]);
     if (!match.rows[0]) throw new Error(`match ${matchId} does not exist`);
 
     // Read the clock only once the lock is held: another server may have just bowled.
@@ -54,6 +55,8 @@ export async function tick(pool: Pool, { matchId, intervalMs, poolSize }: Simula
       'UPDATE runs SET next_idx = next_idx + 1, ended_at = CASE WHEN $2 THEN $3::timestamptz END WHERE id = $1',
       [run.id, row.event.result !== null, row.created_at],
     );
+    // The next match is set up now, so its first over can be predicted before it starts.
+    if (row.event.result) await startRun(db, matchId, poolSize);
     return { ball: toBallMessage(row), waitMs: intervalMs };
   });
 }

@@ -1,4 +1,5 @@
 /** The JSON that crosses the network. The web client imports these types too. */
+import type { Bucket, OverId } from './engine/predictions.js';
 import type { BallEvent, Team } from './engine/types.js';
 
 /** The message fans receive, live or replayed, over REST and WebSocket alike. */
@@ -30,6 +31,47 @@ export interface MatchDetail {
   /** How the match before this one ended. */
   previousResult: string | null;
 }
+
+export interface Prediction extends OverId {
+  runId: number;
+  bucket: Bucket;
+  /** Null until the over ends. */
+  points: number | null;
+  /** Null until the over ends, and for good if the innings ended before it was bowled. */
+  overRuns: number | null;
+}
+
+export interface LeaderboardRow {
+  /** Fans on the same points share a rank. */
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  /** Predictions scored so far, and how many had the right bucket. */
+  scored: number;
+  correct: number;
+}
+
+/** Sent to everyone watching when an over's predictions have been scored. */
+export interface LeaderboardMessage {
+  type: 'leaderboard';
+  matchId: string;
+  leaderboard: LeaderboardRow[];
+}
+
+export const CHAT_MAX_LENGTH = 300;
+
+export interface ChatMessage {
+  type: 'chat';
+  matchId: string;
+  id: number;
+  user: { id: string; name: string };
+  text: string;
+  at: string;
+}
+
+/** Everything the WebSocket sends. Only balls have a seq and are replayed. */
+export type LiveMessage = BallMessage | LeaderboardMessage | ChatMessage;
 
 export type UserRole = 'fan' | 'admin';
 

@@ -3,9 +3,12 @@ import express, { type Express } from 'express';
 import { ballPages } from '../db/balls.js';
 import { lastSeq, matchDetails } from '../db/matches.js';
 import type { Pool } from '../db/pool.js';
-import type { BallMessage } from '../protocol.js';
+import type { Moderator } from '../chat/moderation.js';
+import type { BallMessage, ChatMessage } from '../protocol.js';
 import { createAuth } from './auth.js';
+import { chatRoutes } from './chat.js';
 import { HttpError, parseSince, sendError } from './errors.js';
+import { predictionRoutes } from './predictions.js';
 
 export interface AppOptions {
   pool: Pool;
@@ -16,9 +19,12 @@ export interface AppOptions {
   webRoot?: string | undefined;
   /** Bowls the next ball now and sends it to fans. */
   bowlNow: (matchId: string) => Promise<BallMessage>;
+  moderate: Moderator;
+  /** Sends a saved chat message to fans. */
+  onChat: (message: ChatMessage) => void;
 }
 
-export function createApp({ pool, jwtSecret, trustProxy, webRoot, bowlNow }: AppOptions): Express {
+export function createApp({ pool, jwtSecret, trustProxy, webRoot, bowlNow, moderate, onChat }: AppOptions): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
@@ -67,6 +73,7 @@ export function createApp({ pool, jwtSecret, trustProxy, webRoot, bowlNow }: App
     if ((await lastSeq(pool, id)) === null) throw new HttpError(404, 'no such match');
     res.json({ ball: await bowlNow(id) });
   });
+  api.use(predictionRoutes(pool, auth), chatRoutes(pool, auth, moderate, onChat));
   api.use(() => {
     throw new HttpError(404, 'no such endpoint');
   });

@@ -50,7 +50,7 @@ describe('the demo loop', () => {
     expect(await ballsSince(pool, 'loop', 0)).toEqual(sent);
 
     const { rows: runs } = await pool.query<{ id: number; script_id: number; ended_at: Date | null }>(
-      `SELECT id, script_id, ended_at FROM runs WHERE match_id = 'loop' ORDER BY id`,
+      `SELECT id, script_id, ended_at FROM runs WHERE match_id = 'loop' AND next_idx > 0 ORDER BY id`,
     );
     const order = runs.map((r) => r.script_id);
     expect(order).toHaveLength(POOL_SIZE * 2);
@@ -62,7 +62,7 @@ describe('the demo loop', () => {
     // The scorecard rebuilt from stored balls matches the last ball of each run.
     const { rows: teams } = await pool.query<{ id: number; batting_first: Team; batting_second: Team; overs_per_innings: number }>(
       `SELECT r.id, s.batting_first, s.batting_second, s.overs_per_innings
-       FROM runs r JOIN scripts s ON s.id = r.script_id WHERE r.match_id = 'loop'`,
+       FROM runs r JOIN scripts s ON s.id = r.script_id WHERE r.match_id = 'loop' AND r.next_idx > 0`,
     );
     for (const t of teams) {
       const balls = sent.filter((b) => b.runId === t.id);

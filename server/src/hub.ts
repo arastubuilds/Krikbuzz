@@ -5,11 +5,14 @@ import { ballPages } from './db/balls.js';
 import { lastSeq } from './db/matches.js';
 import type { Pool } from './db/pool.js';
 import { HttpError, parseSince } from './http/errors.js';
-import type { BallMessage } from './protocol.js';
+import type { BallMessage, ChatMessage, LeaderboardMessage } from './protocol.js';
 
 const HEARTBEAT_MS = 30_000;
 /** A fan this far behind is cut off. They reconnect and catch up from the database. */
 const MAX_BUFFERED_BYTES = 1_000_000;
+
+/** Chat and leaderboards skip a fan this far behind, so balls get through first. */
+const MAX_BUFFERED_FOR_EXTRAS = 64_000;
 
 /** A ball turned into text once, however many fans it goes to. */
 interface Outgoing {
@@ -128,6 +131,17 @@ export class Hub {
       console.error(`could not publish seq ${ball.seq}:`, err);
     });
     return room.work;
+  }
+
+  /**
+   * Sends chat or a leaderboard to everyone watching now. Unlike balls these are
+   * not replayed: a client fetches the current state over REST when it connects.
+   */
+  sendExtra(message: ChatMessage | LeaderboardMessage): void {
+    const text = JSON.stringify(message);
+    for (const { socket } of this.#rooms.get(message.matchId)?.fans ?? []) {
+      if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < MAX_BUFFERED_FOR_EXTRAS) socket.send(text);
+    }
   }
 
   #broadcast(room: Room, ball: BallMessage): void {
