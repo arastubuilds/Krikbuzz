@@ -1,6 +1,8 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. So far it has the match engine and simulator, accounts, the live feed with reconnect replay, and a mobile scoreboard with ball-by-ball. Predictions, chat and AI come next.
+A real-time cricket match centre. So far it has the match engine and simulator, accounts, the live feed with reconnect replay, over predictions with a live leaderboard, fan chat, and a mobile web client. AI comes next.
+
+[DECISIONS.md](DECISIONS.md) lists what we assumed where the brief leaves room, and what is still to do.
 
 ## Run it
 
@@ -15,7 +17,7 @@ pnpm dev               # the server on port 4000 and the web client on port 5173
 
 Open http://localhost:5173. For production, `pnpm build` then `pnpm start` serves everything on port 4000.
 
-`pnpm test` runs everything (needs `pnpm db:up`). `pnpm test:unit` runs the scoring tests without a database. Database tests use separate `krikbuzz_test_*` databases, which they drop and recreate.
+`pnpm test` runs everything (needs `pnpm db:up`). `pnpm test:unit` runs the tests that need no database. Database tests use separate `krikbuzz_test_*` databases, which they drop and recreate.
 
 To check the realtime promise on any server, local or live:
 
@@ -40,7 +42,12 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 | `GET /api/matches`, `GET /api/matches/:id` | Teams, score, `lastSeq`, and `run.firstSeq` where the current match began |
 | `GET /api/matches/:id/balls?since=<seq>` | `{ "balls": [...] }`, every ball after `since` |
 | `POST /api/matches/:id/simulate` | Admins only. Bowls the next ball at once. |
-| `WS /ws?matchId=<id>&since=<seq>` | Every ball after `since`, then live ones. Without `since`, live ones only. |
+| `POST /api/matches/:id/predictions` | `{ innings, over, bucket }`, login needed. Gives 201 and `{ prediction }`. 409 if the over is not the next one, or already predicted. |
+| `GET /api/matches/:id/predictions` | Login needed. Your own `{ predictions, standing }`. |
+| `GET /api/matches/:id/leaderboard` | `{ "leaderboard": [...] }`, the top 20 |
+| `POST /api/matches/:id/chat` | `{ text }`, login needed. Gives 201 and `{ message }`. 422 for abuse, 429 after 5 messages in 10 seconds. |
+| `GET /api/matches/:id/chat` | `{ "messages": [...] }`, the latest 50, oldest first |
+| `WS /ws?matchId=<id>&since=<seq>` | Every ball after `since`, then live ones. Without `since`, live ones only. Also sends new `chat` and `leaderboard` messages, so check `type`. |
 
 ## How it works
 
@@ -50,6 +57,8 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 - `server/src/engine/scoring.ts` holds the rules. `applyDelivery` takes the match so far and one delivery, and returns the new match and the ball to store. It rejects any delivery that the laws don't allow. `replay` rebuilds the full scorecard from stored balls.
 - `server/src/engine/generate.ts` plays whole T20 matches from a seed. The same seed always gives the same match.
 - `server/src/simulator.ts` bowls one stored ball at a time.
+- `server/src/engine/predictions.ts` holds the buckets, the points and which over is open. The web client uses it too.
+- `server/src/chat` holds the chat rate limit and moderation.
 - `server/src/db` holds migrations, queries and the match pool.
 
 ### How a reconnecting fan misses nothing
@@ -67,7 +76,7 @@ The client checks too. If a `seq` is ever skipped, it reconnects from the last g
 - **The simulator has its own database connections**, so a rush of fans cannot delay a ball.
 - **A fan who falls too far behind is disconnected** and catches up from the database, so one slow phone cannot use up the server's memory.
 - **`seq` never goes back.** It is a counter on the match row, so it keeps rising when the demo starts a new match and when the server restarts.
-- **Each play-through is a run.** Every ball has a `runId`, which changes when a new match starts. Predictions must be keyed by run, innings and over.
+- **Each play-through is a run.** Every ball has a `runId`, which changes when a new match starts. Predictions are keyed by run, innings and over. The next run is created when a match ends, so its first over can be predicted.
 - **Stored first, then sent.** `onBall` fires only after the ball is committed. If the server dies between the two, the hub notices the jump in `seq` and fetches the missing ball before sending the next one.
 - **The database decides whose turn it is.** The match row is locked while a ball is bowled. Several servers can run the simulator together: each ball is bowled once, and only the server that bowled it gets the `onBall` call. The others will need Redis pub/sub.
 - **`over` starts at 1**, and `ball` is 1 to 6. A wide or no-ball shares its number with the ball that replaces it, so use `seq` as the unique key.
@@ -77,6 +86,6 @@ The client checks too. If a `seq` is ever skipped, it reconnects from the last g
 
 ### Known limits
 
-- The demo adds about 34,000 balls a day at the default speed. Old balls are never deleted, so `since=0` returns about 19 MB for each day the demo has run. The web client starts from the current match instead.
-- One server only for now. With two, each would send only the balls it bowled until Redis pub/sub is added.
+- The demo adds about 34,000 balls a day at the default speed. Every ball is kept, so `since=0` returns about 19 MB for each day the demo has run. The web client starts from the current match instead.
+- One server only for now. With two, each would send only its own balls and chat, and count the chat limit separately, until Redis is added.
 - Tied matches stay tied. There is no super over.
