@@ -152,8 +152,52 @@ abbr { text-decoration: none; }
 
 .previous { padding: 12px 16px; font-size: 0.95rem; color: var(--ink-dim); border-bottom: 1px solid var(--line); }
 
-.feed { padding: 20px 16px 0; font-variant-numeric: tabular-nums; }
-.feed h2 { font: 700 1.5rem/1.2 var(--display); }
+.predict { margin: 16px 16px 0; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.predict h2 { font: 700 1.4rem/1.2 var(--display); }
+.predict h2 small { margin-left: 6px; font-size: 1rem; font-weight: 500; color: var(--ink-dim); }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.buckets button {
+  min-height: 50px;
+  border: 1px solid #7f8d85;
+  border-radius: 10px;
+  background: var(--page);
+  font: 700 1.3rem/1 var(--display);
+}
+.buckets button:disabled { cursor: default; opacity: 0.55; }
+.buckets button[aria-pressed='true'] { opacity: 1; background: #1b5a46; border-color: #1b5a46; color: #fff; }
+.predict-note { margin-top: 6px; font-size: 0.9rem; color: var(--ink-dim); }
+
+.tabs { display: flex; margin: 20px 16px 0; border-bottom: 1px solid var(--line); }
+.tabs button {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-dim);
+  font: 500 1.2rem/1 var(--display);
+  white-space: nowrap;
+}
+.tabs button[aria-selected='true'] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ball); }
+.panel { padding: 0 16px; font-variant-numeric: tabular-nums; }
+.panel .row-loading { margin: 14px 0; }
+.empty { padding: 24px 0; text-align: center; color: var(--ink-dim); }
+
+.leaders { margin-top: 10px; }
+.leaders thead th { color: var(--ink-dim); }
+.leaders td, .leaders thead th:not(:first-child) { width: 5em; }
+.leaders tbody th, .leaders tbody td { padding: 11px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.leaders .rank { display: inline-block; min-width: 1.8em; color: var(--ink-dim); }
+.leaders .me th, .leaders .me td { font-weight: 700; }
+
+.composer { display: flex; gap: 8px; margin-top: 14px; }
+.composer input { flex: 1; min-width: 0; margin: 0; }
+.composer .primary { width: auto; padding: 0 18px; }
+.panel > .primary { margin-top: 14px; }
+.messages li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.messages .from { font-size: 0.9rem; color: var(--ink-dim); }
+.messages .mine b { color: var(--ink); }
 .feed-over h3 {
   display: flex;
   justify-content: space-between;

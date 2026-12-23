@@ -6,13 +6,11 @@ import { mark, outcome, plural, tone } from './describe.js';
 export function BallFeed({ balls }: { balls: BallMessage[] }) {
   const overs = Map.groupBy(balls, (b) => `${b.innings}.${b.over}`);
   return (
-    <section className="feed" aria-labelledby="feed-title">
-      <h2 id="feed-title">Ball by ball</h2>
-      <Announcer latest={balls.at(-1)!} />
+    <>
       {[...overs.entries()].reverse().map(([key, over]) => (
         <Over key={key} balls={over} />
       ))}
-    </section>
+    </>
   );
 }
 
@@ -54,7 +52,7 @@ const Over = memo(
 );
 
 /** Tells screen readers about wickets, boundaries and ends of overs. Every ball would be too much. */
-function Announcer({ latest: b }: { latest: BallMessage }) {
+export function Announcer({ latest: b }: { latest: BallMessage }) {
   const worthSaying = b.wicket || b.boundary || b.endsOver;
   const score = `${b.battingTeam} ${b.score.runs} for ${b.score.wickets} after ${b.score.overs} overs`;
   return (

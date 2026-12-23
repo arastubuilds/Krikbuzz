@@ -1,5 +1,6 @@
-import type { BallMessage, MatchDetail } from '@krikbuzz/server/protocol';
+import type { BallMessage, ChatMessage, LeaderboardRow, LiveMessage, MatchDetail } from '@krikbuzz/server/protocol';
 import { api } from './api.js';
+import { noExtras, withChat, type Extras } from './extras.js';
 import { emptyFeed, withBalls, withDetail, type Feed } from './feed.js';
 
 /** `offline` means we have tried and failed, and are still trying. */
@@ -8,6 +9,7 @@ export type Connection = 'connecting' | 'live' | 'offline';
 export interface LiveState {
   feed: Feed;
   connection: Connection;
+  extras: Extras;
 }
 
 /** A ball is due every 3 seconds, so silence this long means the connection is dead. */
@@ -18,7 +20,7 @@ const BATCH_MS = 40;
 
 /** Keeps one match up to date, and recovers by itself when the connection drops. */
 export class LiveMatch {
-  #state: LiveState = { feed: emptyFeed, connection: 'connecting' };
+  #state: LiveState = { feed: emptyFeed, connection: 'connecting', extras: noExtras };
   readonly #listeners = new Set<() => void>();
   #socket: WebSocket | null = null;
   #retry: number | undefined;
@@ -76,17 +78,50 @@ export class LiveMatch {
       socket.onopen = () => {
         this.#watchForSilence();
         this.#update({ connection: 'live' });
+        // Asked for once we are live, so nothing can slip between this and the first live message.
+        void this.loadExtras();
       };
       socket.onmessage = ({ data }) => {
         this.#failures = 0;
         this.#watchForSilence();
-        const message = JSON.parse(data as string) as { type: string };
-        if (message.type === 'ball') this.#receive(message as BallMessage);
+        const message = JSON.parse(data as string) as LiveMessage;
+        if (message.type === 'ball') this.#receive(message);
+        else if (message.type === 'chat') this.addChat(message);
+        else if (message.type === 'leaderboard') this.#updateExtras({ leaderboard: message.leaderboard });
       };
       socket.onclose = this.#lost;
     } catch {
       if (attempt === this.#attempt) this.#lost();
     }
+  }
+
+  readonly loadExtras = async (): Promise<void> => {
+    this.#updateExtras({ failed: false });
+    const path = `/api/matches/${encodeURIComponent(this.matchId)}`;
+    try {
+      const before = this.#state.extras.leaderboard;
+      const [{ messages }, { leaderboard }] = await Promise.all([
+        api<{ messages: ChatMessage[] }>('GET', `${path}/chat`),
+        api<{ leaderboard: LeaderboardRow[] }>('GET', `${path}/leaderboard`),
+      ]);
+      const { extras } = this.#state;
+      this.#updateExtras({
+        chat: withChat(extras.chat, messages),
+        // One that arrived live in the meantime is newer.
+        leaderboard: extras.leaderboard === before ? leaderboard : extras.leaderboard,
+      });
+    } catch {
+      this.#updateExtras({ failed: true });
+    }
+  };
+
+  readonly addChat = (message: ChatMessage): void => {
+    // Before history has loaded this would look like the whole chat, but history follows and fills it in.
+    this.#updateExtras({ chat: withChat(this.#state.extras.chat, [message]) });
+  };
+
+  #updateExtras(change: Partial<Extras>): void {
+    this.#update({ extras: { ...this.#state.extras, ...change } });
   }
 
   async #loadDetail(): Promise<MatchDetail> {

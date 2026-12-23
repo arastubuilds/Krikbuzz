@@ -1,6 +1,6 @@
 import type { PublicUser } from '@krikbuzz/server/protocol';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, logIn, signUp } from './api.js';
+import { explain, logIn, signUp } from './api.js';
 
 export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (user: PublicUser) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -22,7 +22,7 @@ export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (
       onDone(await (isNew ? signUp({ ...login, name: text('name') }) : logIn(login)));
       dialog.current?.close();
     } catch (err) {
-      setError(err instanceof ApiError ? sentence(err.message) : 'Can’t reach the server. Check your connection and try again.');
+      setError(explain(err));
       setBusy(false);
     }
   }
@@ -78,8 +78,4 @@ export function AuthDialog({ onClose, onDone }: { onClose: () => void; onDone: (
       </form>
     </dialog>
   );
-}
-
-function sentence(message: string): string {
-  return `${message.charAt(0).toUpperCase()}${message.slice(1)}.`;
 }

@@ -13,6 +13,12 @@ export class ApiError extends Error {
   }
 }
 
+/** What to tell the fan when a request fails. */
+export function explain(err: unknown): string {
+  if (!(err instanceof ApiError)) return 'Can’t reach the server. Check your connection and try again.';
+  return `${err.message.charAt(0).toUpperCase()}${err.message.slice(1)}.`;
+}
+
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const token = savedToken();
   const res = await fetch(path, {
