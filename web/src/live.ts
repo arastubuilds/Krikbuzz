@@ -161,21 +161,15 @@ export class LiveMatch {
     this.#attempt += 1;
     window.clearTimeout(this.#retry);
     window.clearTimeout(this.#silence);
-    if (this.#batch.length) this.#keepBatch();
+    // Not counted in lastSeq yet, so reconnecting brings these balls again.
+    window.clearTimeout(this.#batchTimer);
+    this.#batchTimer = undefined;
+    this.#batch = [];
     if (this.#socket) {
       this.#socket.onopen = this.#socket.onmessage = this.#socket.onclose = null;
       this.#socket.close();
       this.#socket = null;
     }
-  }
-
-  /** Balls that arrived just before the connection dropped still count. */
-  #keepBatch(): void {
-    window.clearTimeout(this.#batchTimer);
-    this.#batchTimer = undefined;
-    const { feed } = withBalls(this.#state.feed, this.#batch);
-    this.#batch = [];
-    this.#update({ feed });
   }
 
   #watchForSilence(): void {

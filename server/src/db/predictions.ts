@@ -1,4 +1,4 @@
-import { BUCKETS, EXACT_POINTS, openOver, pointsFor, type Bucket, type OverId } from '../engine/predictions.js';
+import { BUCKETS, EXACT_POINTS, NEIGHBOUR_POINTS, openOver, type Bucket, type OverId } from '../engine/predictions.js';
 import type { BallEvent } from '../engine/types.js';
 import type { LeaderboardRow, Prediction } from '../protocol.js';
 import type { Pool } from './pool.js';
@@ -74,38 +74,25 @@ export async function predict(
 }
 
 /**
- * Scores every prediction whose over has finished. An over that was never bowled,
- * because the innings ended first, scores 0. Safe to repeat: anything missed, for
- * example in a crash, is picked up next time. Returns how many were scored.
+ * Scores every prediction whose over has finished, from the last ball of that over:
+ * 10 for the right bucket, 3 for one next to it, on either side. Safe to repeat:
+ * anything missed, for example in a crash, is picked up next time. An over that was
+ * never bowled has no last ball, so predictions for it stay unscored. Returns how
+ * many were scored.
  */
 export async function scorePredictions(pool: Pool, matchId: string): Promise<number> {
-  const { rows } = await pool.query<{ run_id: number; innings: number; over_no: number; over_runs: number | null }>(
-    `SELECT p.run_id, p.innings, p.over_no, final.over_runs
+  const { rowCount } = await pool.query(
+    `UPDATE predictions p SET over_runs = o.runs,
+       points = CASE abs(array_position($2::text[], p.bucket) - o.bucket) WHEN 0 THEN $3::int WHEN 1 THEN $4::int ELSE 0 END
      FROM (
-       SELECT DISTINCT p.run_id, p.innings, p.over_no, r.ended_at
-       FROM predictions p JOIN runs r ON r.id = p.run_id
-       WHERE r.match_id = $1 AND p.points IS NULL
-     ) p
-     LEFT JOIN LATERAL (
-       SELECT (event->>'overRuns')::int AS over_runs FROM balls b
-       WHERE b.run_id = p.run_id AND b.innings = p.innings AND b.over_no = p.over_no AND (event->>'endsOver')::boolean
-     ) final ON true
-     WHERE final.over_runs IS NOT NULL OR p.ended_at IS NOT NULL OR EXISTS (
-       SELECT 1 FROM balls b WHERE b.run_id = p.run_id AND (b.innings, b.over_no) > (p.innings, p.over_no)
-     )`,
-    [matchId],
+       SELECT run_id, innings, over_no, runs, CASE WHEN runs <= 5 THEN 1 WHEN runs <= 10 THEN 2 ELSE 3 END AS bucket
+       FROM (SELECT *, (event->>'overRuns')::int AS runs FROM balls) b
+       WHERE match_id = $1 AND (event->>'endsOver')::boolean
+     ) o
+     WHERE p.points IS NULL AND p.run_id = o.run_id AND p.innings = o.innings AND p.over_no = o.over_no`,
+    [matchId, BUCKETS, EXACT_POINTS, NEIGHBOUR_POINTS],
   );
-  let scored = 0;
-  for (const o of rows) {
-    const points = BUCKETS.map((b) => (o.over_runs === null ? 0 : pointsFor(b, o.over_runs)));
-    const { rowCount } = await pool.query(
-      `UPDATE predictions SET over_runs = $4, points = ($6::int[])[array_position($5::text[], bucket)]
-       WHERE run_id = $1 AND innings = $2 AND over_no = $3 AND points IS NULL`,
-      [o.run_id, o.innings, o.over_no, o.over_runs, BUCKETS, points],
-    );
-    scored += rowCount ?? 0;
-  }
-  return scored;
+  return rowCount ?? 0;
 }
 
 /** Totals across every play-through of the match. With `userId`, only that fan's row. */

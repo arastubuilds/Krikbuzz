@@ -9,6 +9,8 @@ import { createKrikbuzzServer } from './server.js';
 import { ensureMatch, startSimulator } from './simulator.js';
 
 const DEMO_MATCH = 'demo';
+/** How many different matches the demo rotates through. */
+const SCRIPTS = 12;
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 const config = loadConfig();
@@ -18,7 +20,7 @@ const simulatorPool = createPool(config.DATABASE_URL, 2);
 
 const applied = await migrate(pool);
 if (applied.length) console.log(`applied migrations: ${applied.join(', ')}`);
-const added = await ensureScriptPool(pool, config.SCRIPT_POOL_SIZE);
+const added = await ensureScriptPool(pool, SCRIPTS);
 if (added) console.log(`generated ${added} matches`);
 await ensureMatch(pool, DEMO_MATCH, 'Krikbuzz Live Demo');
 
@@ -27,7 +29,6 @@ const server = createKrikbuzzServer({
   jwtSecret: config.JWT_SECRET,
   trustProxy: config.TRUST_PROXY,
   webRoot: existsSync(WEB_ROOT) ? WEB_ROOT : undefined,
-  scriptPoolSize: config.SCRIPT_POOL_SIZE,
 });
 await new Promise<void>((resolve, reject) => {
   server.http.once('error', reject);
@@ -37,7 +38,7 @@ console.log(`listening on port ${config.PORT}`);
 
 const simulator = startSimulator(
   simulatorPool,
-  { matchId: DEMO_MATCH, intervalMs: config.BALL_INTERVAL_MS, poolSize: config.SCRIPT_POOL_SIZE },
+  { matchId: DEMO_MATCH, intervalMs: config.BALL_INTERVAL_MS },
   (ball) => {
     void server.announce(ball);
     logHighlights(ball);

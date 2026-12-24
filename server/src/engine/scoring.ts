@@ -12,10 +12,6 @@ import type {
 export const BALLS_PER_OVER = 6;
 export const WICKETS_PER_INNINGS = 10;
 
-export class ScoringError extends Error {
-  override name = 'ScoringError';
-}
-
 /** 20 legal balls is "3.2": three overs and two balls, not a decimal. */
 export function formatOvers(legalBalls: number): string {
   return `${Math.floor(legalBalls / BALLS_PER_OVER)}.${legalBalls % BALLS_PER_OVER}`;
@@ -47,11 +43,11 @@ export function currentInnings(match: MatchState): InningsState {
 
 /**
  * Applies one delivery and returns the new state with the event to store.
- * Never changes the state it was given. Throws ScoringError if the delivery
- * could not happen under the laws, so a bad ball can never reach the scorecard.
+ * Never changes the state it was given. It does not check that the delivery is
+ * legal: the generator makes only legal ones.
  */
 export function applyDelivery(match: MatchState, delivery: Delivery): { match: MatchState; ball: BallEvent } {
-  if (match.result) throw new ScoringError('the match is over');
+  if (match.result) throw new Error('the match is over');
   const next = structuredClone(match);
   const inn = currentInnings(next);
 
@@ -59,7 +55,6 @@ export function applyDelivery(match: MatchState, delivery: Delivery): { match: M
     inn.previousBowler = inn.over.bowler;
     inn.over = { number: inn.over.number + 1, bowler: null, runs: 0, bowlerRuns: 0, complete: false };
   }
-  validate(next, inn, delivery);
 
   const { runs, wicket } = delivery;
   const striker = inn.striker!;
@@ -186,7 +181,7 @@ export function replay(
 
 function startInnings(number: 1 | 2, batting: Team, bowling: Team, target: number | null): InningsState {
   const [striker, nonStriker, ...waiting] = batting.players.map((p) => p.name);
-  if (!striker || !nonStriker || waiting.length !== 9) throw new ScoringError('a team needs 11 players');
+  if (!striker || !nonStriker || waiting.length !== 9) throw new Error('a team needs 11 players');
   const inn: InningsState = {
     number,
     battingTeam: batting.code,
@@ -210,52 +205,6 @@ function startInnings(number: 1 | 2, batting: Team, bowling: Team, target: numbe
   batterCard(inn, striker);
   batterCard(inn, nonStriker);
   return inn;
-}
-
-function validate(match: MatchState, inn: InningsState, { bowler, runs, boundary, wicket }: Delivery): void {
-  const fail = (why: string): never => {
-    throw new ScoringError(why);
-  };
-
-  for (const [name, value] of Object.entries({
-    batter: runs.batter,
-    wides: runs.wides,
-    noBalls: runs.noBalls,
-    byes: runs.byes,
-    legByes: runs.legByes,
-  })) {
-    if (!Number.isInteger(value) || value < 0) fail(`${name} must be a whole number, 0 or more`);
-  }
-  if (runs.noBalls > 1) fail('noBalls holds only the 1-run penalty');
-  if (runs.wides > 0 && (runs.batter || runs.noBalls || runs.byes || runs.legByes)) {
-    fail('every run on a wide is a wide');
-  }
-  if ([runs.batter, runs.byes, runs.legByes].filter((r) => r > 0).length > 1) {
-    fail('runs are off the bat, byes or leg byes, never a mix');
-  }
-  if (boundary && runs.batter !== 4 && runs.batter !== 6) fail('a boundary is 4 or 6 off the bat');
-
-  const fielding = match.teams.find((t) => t.code === inn.bowlingTeam)!;
-  if (!fielding.players.some((p) => p.name === bowler)) fail(`${bowler} is not in the bowling team`);
-  if (inn.over.bowler !== null) {
-    if (inn.over.bowler !== bowler) fail('the bowler cannot change during an over');
-  } else {
-    if (inn.previousBowler === bowler) fail(`${bowler} cannot bowl two overs in a row`);
-    const bowled = inn.bowlers.find((b) => b.name === bowler)?.legalBalls ?? 0;
-    if (bowled >= maxOversPerBowler(match.oversPerInnings) * BALLS_PER_OVER) {
-      fail(`${bowler} has no overs left`);
-    }
-  }
-
-  if (!wicket) return;
-  const { kind, playerOut, crossed } = wicket;
-  if (playerOut !== inn.striker && playerOut !== inn.nonStriker) fail(`${playerOut} is not batting`);
-  if (kind === 'run out') return;
-  if (playerOut !== inn.striker) fail('only a run out can dismiss the non-striker');
-  if (crossed) fail('crossed only applies to run outs');
-  if (runs.batter || runs.byes || runs.legByes || runs.wides > 1) fail(`no runs can be run on a ${kind}`);
-  if (runs.noBalls || inn.freeHit) fail(`${kind} is not out off a no-ball or free hit`);
-  if (runs.wides && kind !== 'stumped' && kind !== 'hit wicket') fail(`${kind} is not possible off a wide`);
 }
 
 function decideResult(match: MatchState): MatchResult {

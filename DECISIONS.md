@@ -24,7 +24,7 @@ Each entry is marked:
 | Assumption | `seq` keeps rising when the demo starts a new match | The brief wants an increasing integer and a demo that loops forever. Restarting at 1 would break replay. |
 | Assumption | Each loop is a separate run, and every ball carries a `runId` | Otherwise over 3 of this loop and over 3 of the next would be the same over. |
 | Choice | A ball every 2.5 seconds | The brief allows at most 3. This leaves room for a slow write. |
-| Choice | The demo plays 12 generated T20 matches in shuffled order | Results are hard to memorise, and AI commentary can be written once and reused. |
+| Choice | The demo plays 12 generated T20 matches in shuffled order | AI commentary can be written once and reused. The matches do repeat, about every two hours, so past balls can give away what comes next. |
 | Assumption | `over` starts at 1 | It matches how the API names overs. The scoreboard still shows overs as 3.2. |
 | Assumption | Watching, the leaderboard and reading chat need no login | The brief asks for login but does not say reading needs it. |
 | Choice | The WebSocket also carries `chat` and `leaderboard` messages | The brief fixes only the shape of balls. Clients should act on `type`. Only balls have a `seq` and are replayed. |
@@ -49,7 +49,7 @@ Each entry is marked:
 | Assumption | A prediction is final | "One prediction per fan per over." A second try is refused, not treated as a change. |
 | Assumption | All runs in the over count, including extras | "Runs bucket for the next over" does not limit it to runs off the bat. |
 | Assumption | An over cut short by the end of an innings is scored on the runs it had | It has ended. |
-| Assumption | A prediction for an over that is never bowled, because the innings ended, gets 0 points and is left out of the "right" count | There is nothing to score it against. |
+| Assumption | A prediction for an over that is never bowled, because the innings ended, is never scored, and is left out of the "right" count | There is nothing to score it against. |
 | Assumption | The leaderboard adds up every loop of the demo | The contract has one leaderboard per match id, and the demo is one match id. |
 | Assumption | Fans on the same points share a rank, and the top 20 are returned | Not in the brief. A fan further down still sees their own row in the app. |
 | Choice | An over starts when its first ball is stored | The insert itself checks this. Fans are sent a ball only after it is stored, so nobody can predict after seeing it. |

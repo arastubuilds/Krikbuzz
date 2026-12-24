@@ -86,9 +86,7 @@ export function Predict({ match, latest, predictions, loggedIn, live, onLogIn, o
       )}
       {lastScored && (
         <p className="predict-note" aria-live="polite">
-          {lastScored.overRuns === null
-            ? `Over ${lastScored.over} was not bowled, so it does not count.`
-            : `Over ${lastScored.over} went for ${lastScored.overRuns}. You picked ${lastScored.bucket}: ${plural(lastScored.points!, 'point')}.`}
+          Over {lastScored.over} went for {lastScored.overRuns}. You picked {lastScored.bucket}: {plural(lastScored.points!, 'point')}.
         </p>
       )}
     </section>

@@ -53,11 +53,10 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 
 - `server/src/hub.ts` sends balls to fans. `server/src/http` holds the API and accounts.
 - `web/src/live.ts` keeps the connection alive, and `web/src/feed.ts` turns balls into a scorecard using the server's own scoring rules.
-
-- `server/src/engine/scoring.ts` holds the rules. `applyDelivery` takes the match so far and one delivery, and returns the new match and the ball to store. It rejects any delivery that the laws don't allow. `replay` rebuilds the full scorecard from stored balls.
+- `server/src/engine/scoring.ts` holds the rules. `applyDelivery` takes the match so far and one delivery, and returns the new match and the ball to store. It trusts the generator to bowl only legal deliveries. `replay` rebuilds the full scorecard from stored balls.
 - `server/src/engine/generate.ts` plays whole T20 matches from a seed. The same seed always gives the same match.
 - `server/src/simulator.ts` bowls one stored ball at a time.
-- `server/src/engine/predictions.ts` holds the buckets, the points and which over is open. The web client uses it too.
+- `server/src/engine/predictions.ts` holds the buckets, the points and which over is open. The web client uses it too. `server/src/db/predictions.ts` works out who gets which points.
 - `server/src/chat` holds the chat rate limit and moderation.
 - `server/src/db` holds migrations, queries and the match pool.
 
@@ -78,7 +77,7 @@ The client checks too. If a `seq` is ever skipped, it reconnects from the last g
 - **`seq` never goes back.** It is a counter on the match row, so it keeps rising when the demo starts a new match and when the server restarts.
 - **Each play-through is a run.** Every ball has a `runId`, which changes when a new match starts. Predictions are keyed by run, innings and over. The next run is created when a match ends, so its first over can be predicted.
 - **Stored first, then sent.** `onBall` fires only after the ball is committed. If the server dies between the two, the hub notices the jump in `seq` and fetches the missing ball before sending the next one.
-- **The database decides whose turn it is.** The match row is locked while a ball is bowled. Several servers can run the simulator together: each ball is bowled once, and only the server that bowled it gets the `onBall` call. The others will need Redis pub/sub.
+- **The database decides whose turn it is.** The match row is locked while a ball is bowled, so an admin's `/simulate` and the simulator never bowl the same ball. Running two servers is not supported yet: see the limits below.
 - **`over` starts at 1**, and `ball` is 1 to 6. A wide or no-ball shares its number with the ball that replaces it, so use `seq` as the unique key.
 - **`endsOver` marks when to score predictions.** It is also true when an innings ends partway through an over. `overRuns` includes extras.
 - **Commentary is saved per scripted ball** in `script_balls.commentary` and copied each time that ball is played, so the AI writes each line only once.

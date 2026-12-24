@@ -6,7 +6,6 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(4000),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(2800).default(2500),
-  SCRIPT_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(12),
 });
 
 export type Config = z.infer<typeof schema>;

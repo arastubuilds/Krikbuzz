@@ -19,7 +19,7 @@ export interface KrikbuzzServer {
 
 /** The API and the WebSocket hub on one port. Does not start the simulator. */
 export function createKrikbuzzServer(
-  options: Omit<AppOptions, 'bowlNow' | 'onChat' | 'moderate'> & { pool: Pool; scriptPoolSize: number; moderate?: Moderator },
+  options: Omit<AppOptions, 'bowlNow' | 'onChat' | 'moderate'> & { moderate?: Moderator },
 ): KrikbuzzServer {
   const hub = new Hub(options.pool);
 
@@ -46,7 +46,7 @@ export function createKrikbuzzServer(
     moderate: options.moderate ?? localFilter,
     onChat: (message) => hub.sendExtra(message),
     bowlNow: async (matchId) => {
-      const { ball } = await tick(options.pool, { matchId, intervalMs: 0, poolSize: options.scriptPoolSize });
+      const { ball } = await tick(options.pool, { matchId, intervalMs: 0 });
       if (!ball) throw new Error('no ball was bowled');
       await announce(ball);
       return ball;

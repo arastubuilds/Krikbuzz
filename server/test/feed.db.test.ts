@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BallMessage } from '../src/protocol.js';
 import { ensureMatch, tick } from '../src/simulator.js';
-import { range, SCRIPTS, startApp, watch, type TestApp } from './helpers.js';
+import { range, startApp, watch, type TestApp } from './helpers.js';
 
 let app: TestApp;
 beforeAll(async () => {
@@ -21,9 +21,16 @@ describe('REST', () => {
   it('returns every ball after since, across several pages', async () => {
     await ensureMatch(app.pool, 'rest', 'Rest');
     expect((await app.call('GET', '/api/matches/rest/balls')).body).toEqual({ balls: [] });
-    const all = await app.bowl('rest', 1_001);
+    await app.bowl('rest', 1);
+    // Copies of the first ball. Bowling 1,000 more would take 15 seconds.
+    await app.pool.query(
+      `INSERT INTO balls (match_id, seq, run_id, idx, innings, over_no, event, commentary, created_at)
+       SELECT match_id, n, run_id, n, innings, over_no, event, commentary, created_at
+       FROM balls, generate_series(2, 1001) n WHERE match_id = 'rest' AND seq = 1`,
+    );
     const get = async (query: string) => (await app.call('GET', `/api/matches/rest/balls${query}`)).body.balls;
-    expect(await get('?since=0')).toEqual(all);
+    const all = await get('?since=0');
+    expect(seqs(all)).toEqual(range(1, 1_001));
     expect(await get('')).toEqual(all);
     expect(await get('?since=1')).toEqual(all.slice(1)); // Exactly two full pages.
     expect(await get('?since=998')).toEqual(all.slice(998));
@@ -126,7 +133,7 @@ describe('WebSocket', () => {
     await ensureMatch(app.pool, 'silent', 'Silent');
     const fan = await watch(feed('silent', 0));
     await app.bowl('silent', 2);
-    for (let i = 0; i < 3; i++) await tick(app.pool, { matchId: 'silent', intervalMs: 0, poolSize: SCRIPTS });
+    for (let i = 0; i < 3; i++) await tick(app.pool, { matchId: 'silent', intervalMs: 0 });
     const [next] = await app.bowl('silent', 1);
     await app.server.hub.publish(next!); // Announced twice.
     await app.bowl('silent', 1);

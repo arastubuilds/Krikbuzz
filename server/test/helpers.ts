@@ -30,7 +30,7 @@ export async function startApp(database: Parameters<typeof databaseUrl>[0], mode
   const pool = createPool(databaseUrl(database));
   await migrate(pool);
   await ensureScriptPool(pool, SCRIPTS);
-  const server = createKrikbuzzServer({ pool, jwtSecret: JWT_SECRET, trustProxy: 0, scriptPoolSize: SCRIPTS, ...(moderate && { moderate }) });
+  const server = createKrikbuzzServer({ pool, jwtSecret: JWT_SECRET, trustProxy: 0, ...(moderate && { moderate }) });
   await new Promise<void>((resolve) => server.http.listen(0, '127.0.0.1', resolve));
   const { port } = server.http.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;
@@ -58,7 +58,7 @@ export async function startApp(database: Parameters<typeof databaseUrl>[0], mode
     bowl: async (matchId, count = 1) => {
       const balls: BallMessage[] = [];
       while (balls.length < count) {
-        const { ball } = await tick(pool, { matchId, intervalMs: 0, poolSize: SCRIPTS });
+        const { ball } = await tick(pool, { matchId, intervalMs: 0 });
         if (!ball) continue;
         void server.announce(ball);
         balls.push(ball);

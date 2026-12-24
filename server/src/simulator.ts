@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { toBallMessage, type BallRow } from './db/balls.js';
 import { transaction, type Client, type Pool } from './db/pool.js';
 import { GENERATOR_VERSION } from './engine/generate.js';
@@ -6,7 +7,6 @@ import type { BallMessage } from './protocol.js';
 export interface SimulatorOptions {
   matchId: string;
   intervalMs: number;
-  poolSize: number;
 }
 
 export type TickResult = { ball: BallMessage; waitMs: number } | { ball: null; waitMs: number };
@@ -23,7 +23,7 @@ export async function ensureMatch(pool: Pool, id: string, name: string): Promise
  * same one, and balls are committed in seq order: a reader who has seen seq N can
  * never have an earlier ball appear behind them.
  */
-export async function tick(pool: Pool, { matchId, intervalMs, poolSize }: SimulatorOptions): Promise<TickResult> {
+export async function tick(pool: Pool, { matchId, intervalMs }: SimulatorOptions): Promise<TickResult> {
   return transaction(pool, async (db) => {
     // NO KEY, so saving a chat message, which refers to this row, never waits or makes us wait.
     const match = await db.query<{ last_seq: number }>('SELECT last_seq FROM matches WHERE id = $1 FOR NO KEY UPDATE', [matchId]);
@@ -38,7 +38,7 @@ export async function tick(pool: Pool, { matchId, intervalMs, poolSize }: Simula
     const wait = due.rows[0]?.wait ?? 0;
     if (wait > 0) return { ball: null, waitMs: Math.min(wait, intervalMs) };
 
-    const run = (await liveRun(db, matchId)) ?? (await startRun(db, matchId, poolSize));
+    const run = (await liveRun(db, matchId)) ?? (await startRun(db, matchId));
     const stored = await db.query<BallRow>(
       `INSERT INTO balls (match_id, seq, run_id, idx, innings, over_no, event, commentary, created_at)
        SELECT $1, $2, $3, idx, (event->>'innings')::smallint, (event->>'over')::smallint,
@@ -56,7 +56,7 @@ export async function tick(pool: Pool, { matchId, intervalMs, poolSize }: Simula
       [run.id, row.event.result !== null, row.created_at],
     );
     // The next match is set up now, so its first over can be predicted before it starts.
-    if (row.event.result) await startRun(db, matchId, poolSize);
+    if (row.event.result) await startRun(db, matchId);
     return { ball: toBallMessage(row), waitMs: intervalMs };
   });
 }
@@ -76,18 +76,18 @@ async function liveRun(db: Client, matchId: string): Promise<Run | undefined> {
 }
 
 /** Picks at random from the least played scripts, and never the same one twice in a row. */
-async function startRun(db: Client, matchId: string, poolSize: number): Promise<Run> {
+async function startRun(db: Client, matchId: string): Promise<Run> {
   const { rows } = await db.query<Run>(
     `INSERT INTO runs (match_id, script_id)
      SELECT $1, s.id FROM scripts s
-     WHERE s.generator_version = $2 AND s.seed <= $3
+     WHERE s.generator_version = $2
      ORDER BY
        s.id IS NOT DISTINCT FROM (SELECT script_id FROM runs WHERE match_id = $1 ORDER BY id DESC LIMIT 1),
        (SELECT count(*) FROM runs r WHERE r.match_id = $1 AND r.script_id = s.id),
        random()
      LIMIT 1
      RETURNING id, script_id, next_idx`,
-    [matchId, GENERATOR_VERSION, poolSize],
+    [matchId, GENERATOR_VERSION],
   );
   if (!rows[0]) throw new Error('the script pool is empty');
   return rows[0];
@@ -128,7 +128,8 @@ export function startSimulator(
         waitMs = Math.min(2_000, 100 * 2 ** failures);
         console.error(`could not bowl a ball, retrying in ${waitMs} ms:`, reason(err));
       }
-      await sleep(waitMs, stopping.signal);
+      // Stopping cuts the wait short, which rejects.
+      await delay(Math.max(0, Math.ceil(waitMs)), undefined, { signal: stopping.signal }).catch(() => {});
     }
   };
   const finished = loop();
@@ -145,17 +146,4 @@ export function startSimulator(
 function reason(err: unknown): unknown {
   if (!(err instanceof Error)) return err;
   return err.message || (err as NodeJS.ErrnoException).code || err.name;
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const timer = setTimeout(done, Math.max(0, Math.ceil(ms)));
-    signal.addEventListener('abort', done);
-  });
 }

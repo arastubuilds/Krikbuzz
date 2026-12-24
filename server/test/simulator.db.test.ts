@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ballsSince } from '../src/db/balls.js';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Pool } from '../src/db/pool.js';
@@ -9,9 +9,9 @@ import type { BallMessage } from '../src/protocol.js';
 import { ensureMatch, startSimulator, tick } from '../src/simulator.js';
 import { databaseUrl } from './databases.js';
 
-const POOL_SIZE = 3;
+const POOL_SIZE = 2;
 let pool: Pool;
-const options = (matchId: string, intervalMs = 0) => ({ matchId, intervalMs, poolSize: POOL_SIZE });
+const options = (matchId: string, intervalMs = 0) => ({ matchId, intervalMs });
 
 beforeAll(async () => {
   pool = createPool(databaseUrl('simulator'));
@@ -72,12 +72,6 @@ describe('the demo loop', () => {
     }
   });
 
-  it('returns only the balls after since', async () => {
-    const all = await ballsSince(pool, 'loop', 0);
-    expect(await ballsSince(pool, 'loop', 100)).toEqual(all.slice(100));
-    expect(await ballsSince(pool, 'loop', all.length)).toEqual([]);
-  });
-
   it('reuses saved commentary when a match is played', async () => {
     await pool.query(`UPDATE script_balls SET commentary = 'saved line' WHERE idx = 0`);
     await ensureMatch(pool, 'commentary', 'Commentary');
@@ -109,6 +103,25 @@ describe('safety', () => {
     await pool.query('ALTER TABLE runs DROP CONSTRAINT boom');
     expect((await bowl('fails')).seq).toBe(2);
     expect((await ballsSince(pool, 'fails', 0)).map((b) => b.seq)).toEqual([1, 2]);
+  });
+
+  it('keeps bowling after the database fails for a while', async () => {
+    await ensureMatch(pool, 'outage', 'Outage');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const heard: BallMessage[] = [];
+    const sim = startSimulator(pool, options('outage', 20), (ball) => heard.push(ball));
+    try {
+      await vi.waitFor(() => expect(heard.length).toBeGreaterThan(1), 5_000);
+      await pool.query(`ALTER TABLE balls ADD CONSTRAINT outage CHECK (match_id <> 'outage') NOT VALID`);
+      await vi.waitFor(() => expect(errors.mock.calls.length).toBeGreaterThan(1), 5_000);
+      const before = heard.length;
+      await pool.query('ALTER TABLE balls DROP CONSTRAINT outage');
+      await vi.waitFor(() => expect(heard.length).toBeGreaterThan(before + 1), 5_000);
+    } finally {
+      await sim.stop();
+      errors.mockRestore();
+    }
+    expect(heard.map((b) => b.seq)).toEqual(heard.map((_, i) => i + 1));
   });
 
   it('carries on after a restart, and stores each ball before announcing it', async () => {

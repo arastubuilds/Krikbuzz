@@ -35,9 +35,8 @@ export interface MatchDetail {
 export interface Prediction extends OverId {
   runId: number;
   bucket: Bucket;
-  /** Null until the over ends. */
-  points: number | null;
   /** Null until the over ends, and for good if the innings ended before it was bowled. */
+  points: number | null;
   overRuns: number | null;
 }
 

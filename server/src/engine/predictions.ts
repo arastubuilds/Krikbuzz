@@ -13,16 +13,6 @@ export interface OverId {
   over: number;
 }
 
-export function bucketFor(overRuns: number): Bucket {
-  return overRuns <= 5 ? '0-5' : overRuns <= 10 ? '6-10' : '11+';
-}
-
-/** 10 for the right bucket, 3 for one next to it, on either side. */
-export function pointsFor(guess: Bucket, overRuns: number): number {
-  const distance = Math.abs(BUCKETS.indexOf(guess) - BUCKETS.indexOf(bucketFor(overRuns)));
-  return distance === 0 ? EXACT_POINTS : distance === 1 ? NEIGHBOUR_POINTS : 0;
-}
-
 /**
  * The one over open for predictions: the next to start. Pass the latest ball of
  * the match, or null before the first. Null during the last over of a match.

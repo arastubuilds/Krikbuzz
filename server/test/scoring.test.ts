@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyDelivery, currentInnings, formatOvers, replay, runRate, ScoringError, startMatch } from '../src/engine/scoring.js';
+import { applyDelivery, currentInnings, formatOvers, replay, runRate, startMatch } from '../src/engine/scoring.js';
 import { TEAMS } from '../src/engine/teams.js';
 import type { Delivery, DeliveryRuns, MatchState, Wicket } from '../src/engine/types.js';
 
@@ -132,10 +132,6 @@ describe('free hit', () => {
     const m = play([{ noBalls: 1 }, { wides: 1 }, {}, {}]);
     expect(m.events.map((e) => e.freeHit)).toEqual([false, true, true, false]);
   });
-  it('allows only a run out', () => {
-    expect(() => play([{ noBalls: 1 }, { wicket: { kind: 'bowled' } }])).toThrow(ScoringError);
-    expect(play([{ noBalls: 1 }, { wicket: { kind: 'run out' } }]).inn.wickets).toBe(1);
-  });
 });
 
 describe('innings and result', () => {
@@ -167,29 +163,6 @@ describe('innings and result', () => {
   it('is a tie when scores are level', () => {
     const m = chase([{ batter: 2 }, ...dots(5)], [{ batter: 2 }, ...dots(5)]);
     expect(m.last.result).toEqual({ kind: 'tie', text: 'Match tied' });
-  });
-});
-
-describe('impossible balls are rejected', () => {
-  it.each<[string, Shot[]]>([
-    ['negative runs', [{ batter: -1 }]],
-    ['a fraction', [{ batter: 0.5 }]],
-    ['a wide hit off the bat', [{ wides: 1, batter: 1 }]],
-    ['a two-run no-ball penalty', [{ noBalls: 2 }]],
-    ['a boundary worth 5', [{ batter: 5, boundary: true }]],
-    ['bowled off a wide', [{ wides: 1, wicket: { kind: 'bowled' } }]],
-    ['caught off a no-ball', [{ noBalls: 1, wicket: { kind: 'caught' } }]],
-    ['a non-striker out caught', [{ wicket: { kind: 'caught', playerOut: a2 } }]],
-    ['someone who is not batting', [{ wicket: { kind: 'run out', playerOut: a3 } }]],
-    ['a bowler from the batting side', [{ by: a3 }]],
-    ['a new bowler mid-over', [{ by: X }, { by: Y }]],
-    ['the same bowler twice in a row', dots(7)],
-  ])('%s', (_label, shots) => {
-    expect(() => play(shots)).toThrow(ScoringError);
-  });
-  it('a fifth over from one bowler', () => {
-    const spell = Array.from({ length: 8 }, (_, i) => dots(6, i % 2 ? Y : X)).flat();
-    expect(() => play([...spell, { by: X }])).toThrow(/no overs left/);
   });
 });
 

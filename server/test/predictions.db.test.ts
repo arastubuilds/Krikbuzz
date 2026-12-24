@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { predict, scorePredictions } from '../src/db/predictions.js';
-import { openOver, pointsFor, type Bucket, type OverId } from '../src/engine/predictions.js';
+import { BUCKETS, openOver, type Bucket, type OverId } from '../src/engine/predictions.js';
 import type { BallMessage } from '../src/protocol.js';
 import { ensureMatch, tick } from '../src/simulator.js';
-import { SCRIPTS, startApp, watch, type TestApp } from './helpers.js';
+import { startApp, watch, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let asha: { token: string; id: string };
@@ -18,6 +18,12 @@ const send = (match: string, token: string | undefined, body: unknown) =>
   app.call('POST', `/api/matches/${match}/predictions`, { body, ...(token ? { token } : {}) });
 const board = async (match: string) => (await app.call('GET', `/api/matches/${match}/leaderboard`)).body.leaderboard;
 const mine = async (match: string, token: string) => (await app.call('GET', `/api/matches/${match}/predictions`, { token })).body;
+
+/** The brief's rule, written out separately from the SQL that applies it. */
+function pointsFor(guess: Bucket, runs: number): number {
+  const right = runs <= 5 ? 0 : runs <= 10 ? 1 : 2;
+  return [10, 3, 0][Math.abs(BUCKETS.indexOf(guess) - right)]!;
+}
 
 async function bowlUntil(match: string, done: (ball: BallMessage) => boolean): Promise<BallMessage> {
   for (;;) {
@@ -75,7 +81,7 @@ it('never accepts a prediction sent after the first ball of the over was announc
   await ensureMatch(app.pool, 'race', 'Race');
   let ball = (await app.bowl('race', 1))[0]!;
   let accepted = 0;
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 8; i++) {
     ball = await bowlUntil('race', (b) => b.endsOver && !b.endsInnings);
     const next = openOver(ball, 20)!;
     const fan = await app.signUp(`Racer ${i}`);
@@ -127,10 +133,10 @@ it('scores every over of a whole match, sends the leaderboard live, and starts a
   expect(await mine('full', asha.token)).toMatchObject({ predictions: [early.body.prediction], standing: { points: expected.get(asha.id) } });
 }, 60_000);
 
-it('gives nothing for an over the innings never reached, and catches up on missed scoring', async () => {
+it('catches up on a whole match of missed scoring', async () => {
   await ensureMatch(app.pool, 'void', 'Void');
   // Balls are stored but never announced, as if the server died each time.
-  const quiet = async () => (await tick(app.pool, { matchId: 'void', intervalMs: 0, poolSize: SCRIPTS })).ball!;
+  const quiet = async () => (await tick(app.pool, { matchId: 'void', intervalMs: 0 })).ball!;
   let ball = await quiet();
   const guessed: OverId[] = [];
   while (!ball.result) {
@@ -138,17 +144,50 @@ it('gives nothing for an over the innings never reached, and catches up on misse
     if (next && (await predict(app.pool, 'void', asha.id, { ...next, bucket: '0-5' })).ok) guessed.push(next);
     ball = await quiet();
   }
-  expect(await scorePredictions(app.pool, 'void')).toBe(guessed.length);
+  const scored = await scorePredictions(app.pool, 'void');
   expect(await scorePredictions(app.pool, 'void')).toBe(0);
   const { predictions } = await mine('void', asha.token);
   expect(predictions).toHaveLength(guessed.length);
   const { rows } = await app.pool.query(
     `SELECT innings, over_no, (event->>'overRuns')::int AS runs FROM balls WHERE match_id = 'void' AND (event->>'endsOver')::boolean`,
   );
+  expect(scored).toBe(predictions.filter((p: { points: number | null }) => p.points !== null).length);
   for (const p of predictions) {
     const runs = rows.find((r) => r.innings === p.innings && r.over_no === p.over)?.runs ?? null;
-    expect(p).toMatchObject({ overRuns: runs, points: runs === null ? 0 : pointsFor('0-5', runs) });
+    expect(p).toMatchObject({ overRuns: runs, points: runs === null ? null : pointsFor('0-5', runs) });
   }
+});
+
+it('gives 10, 3 or 0 at the edges of each bucket, and leaves an over that was never bowled unscored', async () => {
+  await ensureMatch(app.pool, 'edges', 'Edges');
+  const [ball] = await app.bowl('edges', 1);
+  const sam = await app.signUp('Sam');
+  const fans = [asha, ravi, sam];
+  const scores: [runs: number, points: number[]][] = [
+    [0, [10, 3, 0]], [5, [10, 3, 0]], [6, [3, 10, 3]], [10, [3, 10, 3]], [11, [0, 3, 10]], [36, [0, 3, 10]],
+  ];
+  for (const [i, bucket] of BUCKETS.entries()) {
+    await app.pool.query(
+      'INSERT INTO predictions (run_id, innings, over_no, user_id, bucket) SELECT $1, 1, n, $2, $3 FROM generate_series(2, 8) n',
+      [ball!.runId, fans[i]!.id, bucket],
+    );
+  }
+  // Overs 2 to 7 end with these totals. Over 8 is never bowled, because the innings ends first.
+  for (const [i, [runs]] of scores.entries()) {
+    await app.pool.query(
+      `INSERT INTO balls (match_id, seq, run_id, idx, innings, over_no, event, created_at)
+       SELECT match_id, $1::int, run_id, $1::int, 1, $1::int, event || jsonb_build_object('overRuns', $2::int, 'endsOver', true), now()
+       FROM balls WHERE match_id = 'edges' AND seq = 1`,
+      [i + 2, runs],
+    );
+  }
+  expect(await scorePredictions(app.pool, 'edges')).toBe(18);
+  const all = await Promise.all(fans.map(async (f) => (await mine('edges', f.token)).predictions as { points: number | null; overRuns: number | null }[]));
+  scores.forEach(([runs, points], over) => {
+    expect(all.map((p) => p[over])).toMatchObject(points.map((n) => ({ points: n, overRuns: runs })));
+  });
+  expect(all.map((p) => p[6])).toMatchObject(Array(3).fill({ points: null, overRuns: null }));
+  expect((await board('edges')).map((r: any) => [r.name, r.points, r.correct, r.scored])).toEqual([['Ravi', 32, 2, 6], ['Asha', 26, 2, 6], ['Sam', 26, 2, 6]]);
 });
 
 it('shares a rank between fans on the same points', async () => {

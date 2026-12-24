@@ -1,20 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateMatch } from '../src/engine/generate.js';
-import { bucketFor, openOver, pointsFor } from '../src/engine/predictions.js';
-
-describe('points', () => {
-  it.each([[0, '0-5'], [5, '0-5'], [6, '6-10'], [10, '6-10'], [11, '11+'], [36, '11+']] as const)('%i runs is %s', (runs, bucket) => {
-    expect(bucketFor(runs)).toBe(bucket);
-  });
-
-  it.each([
-    ['0-5', [10, 3, 0]],
-    ['6-10', [3, 10, 3]],
-    ['11+', [0, 3, 10]],
-  ] as const)('%s scores 10 when right, 3 next door and 0 otherwise', (guess, points) => {
-    expect([4, 8, 15].map((runs) => pointsFor(guess, runs))).toEqual(points);
-  });
-});
+import { openOver } from '../src/engine/predictions.js';
 
 describe('the open over', () => {
   it('is the opening over before a match and after one', () => {
