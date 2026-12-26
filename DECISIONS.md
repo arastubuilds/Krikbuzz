@@ -66,7 +66,6 @@ Known effect: the demo never pauses, so when an innings or a match ends early, t
 | Assumption | The limit is per fan across all matches, and blocked messages count | Otherwise abuse could be used to flood the AI check. |
 | Assumption | Messages are 1 to 300 characters, and the latest 50 are loaded | Not in the brief. |
 | Choice | Chat skips a fan whose connection is far behind | Balls come first. Chat reloads on reconnect. |
-
 | Choice | A short word list runs first, then Gemini judges the rest | The list is instant and free. Only Gemini can tell "we will kill you in the next over" from a real threat. |
 | Assumption | If Gemini is slow (4 seconds), down or out of quota, the word list's yes stands and the message is posted | The free tier can run out during a match, and refusing everything would close the chat. The cost is that abuse without swear words can get through at those times. |
 | Choice | If Gemini's own safety filter refuses to read a message, it is blocked | That is a verdict, not an outage. |
