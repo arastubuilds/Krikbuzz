@@ -1,6 +1,7 @@
 import type { PublicUser } from '@krikbuzz/server/protocol';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { logOut, restoreUser } from './api.js';
+import { Ask } from './Ask.js';
 import { AuthDialog } from './AuthDialog.js';
 import { Announcer, BallFeed } from './BallFeed.js';
 import { Chat } from './Chat.js';
@@ -93,6 +94,7 @@ export function App() {
                     <ExtrasWaiting failed={extras.failed} />
                   ),
                 },
+                { id: 'ask', label: 'Ask', content: <Ask matchId={live.matchId} /> },
               ]}
             />
           </>

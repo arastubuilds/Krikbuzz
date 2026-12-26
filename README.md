@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. So far it has the match engine and simulator, accounts, the live feed with reconnect replay, over predictions with a live leaderboard, fan chat, and a mobile web client. AI comes next.
+A real-time cricket match centre. So far it has the match engine and simulator, accounts, the live feed with reconnect replay, over predictions with a live leaderboard, fan chat, AI commentary and moderation, "Ask the match", and a mobile web client.
 
 [DECISIONS.md](DECISIONS.md) lists what we assumed where the brief leaves room, and what is still to do.
 
@@ -10,7 +10,7 @@ You need Node 22 or newer, pnpm and Docker.
 
 ```sh
 pnpm install
-cp .env.example .env   # then set JWT_SECRET
+cp .env.example .env   # then set JWT_SECRET, and GEMINI_API_KEY for the AI parts
 pnpm db:up             # Postgres in Docker
 pnpm dev               # the server on port 4000 and the web client on port 5173
 ```
@@ -46,6 +46,7 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 | `GET /api/matches/:id/predictions` | Login needed. Your own `{ predictions, standing }`. |
 | `GET /api/matches/:id/leaderboard` | `{ "leaderboard": [...] }`, the top 20 |
 | `POST /api/matches/:id/chat` | `{ text }`, login needed. Gives 201 and `{ message }`. 422 for abuse, 429 after 5 messages in 10 seconds. |
+| `POST /api/matches/:id/ask` | `{ question }` gives `{ answer }`. 429 after 20 questions in a minute. |
 | `GET /api/matches/:id/chat` | `{ "messages": [...] }`, the latest 50, oldest first |
 | `WS /ws?matchId=<id>&since=<seq>` | Every ball after `since`, then live ones. Without `since`, live ones only. Also sends new `chat` and `leaderboard` messages, so check `type`. |
 
@@ -58,6 +59,7 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 - `server/src/simulator.ts` bowls one stored ball at a time.
 - `server/src/engine/predictions.ts` holds the buckets, the points and which over is open. The web client uses it too. `server/src/db/predictions.ts` works out who gets which points.
 - `server/src/chat` holds the chat rate limit and moderation.
+- `server/src/ai` holds the Gemini client, the commentary writer and Ask the match.
 - `server/src/db` holds migrations, queries and the match pool.
 
 ### How a reconnecting fan misses nothing
@@ -68,6 +70,12 @@ Errors are `{ "error": "..." }` with a matching status code. Watching needs no l
 4. It then sends the held balls, skipping any the replay already covered.
 
 The client checks too. If a `seq` is ever skipped, it reconnects from the last good one. If nothing arrives for 9 seconds, it treats the connection as dead.
+
+### How the AI is kept from inventing things
+
+- **Ask the match:** Gemini only picks a topic (`ai/ask.ts`). Code writes the answer from the scorecard (`ai/answers.ts`), so no number ever comes from Gemini.
+- **Commentary:** Gemini sees one ball's facts and may not use figures. `isGrounded` in `ai/commentary.ts` checks each line against its ball before it is saved.
+- **When Gemini fails:** balls go out without a line, chat falls back to the word list, and common questions still work.
 
 ### Decisions worth knowing
 

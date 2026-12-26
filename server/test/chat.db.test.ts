@@ -1,14 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { inOrder, localFilter } from '../src/chat/moderation.js';
+import type { AskGemini } from '../src/ai/gemini.js';
 import { ensureMatch } from '../src/simulator.js';
 import { startApp, watch, type TestApp } from './helpers.js';
 
 let app: TestApp;
 let release = () => {};
 beforeAll(async () => {
-  // Stands in for a slow AI check.
-  const slow = (text: string) => (text === 'slow' ? new Promise<boolean>((resolve) => (release = () => resolve(true))) : true);
-  app = await startApp('chat', inOrder(localFilter, slow));
+  // Stands in for Gemini: slow for one message, and strict about another.
+  const gemini: AskGemini = async ({ input, schema }) => {
+    const { message } = JSON.parse(input) as { message: string };
+    if (message === 'slow') await new Promise<void>((resolve) => (release = resolve));
+    return schema.parse({ abusive: message === 'you are an idiot' });
+  };
+  app = await startApp('chat', { gemini });
   await ensureMatch(app.pool, 'chat', 'Chat');
   await ensureMatch(app.pool, 'other', 'Other');
 });
@@ -37,10 +41,11 @@ describe('chat', () => {
   it('blocks abuse with 422, and neither stores nor sends it', async () => {
     const fan = await app.signUp('Rude');
     const watcher = await watch(`${app.wsUrl}?matchId=chat`);
-    expect((await say(fan.token, 'you are an idiot')).status).toBe(422);
+    expect((await say(fan.token, 'you are an idiot')).status).toBe(422); // Gemini
+    expect((await say(fan.token, 'bastard')).status).toBe(422); // The word list
     const { body } = await say(fan.token, 'sorry');
     await vi.waitFor(() => expect(watcher.extras).toEqual([body.message]));
-    expect(JSON.stringify(await history())).not.toContain('idiot');
+    expect(JSON.stringify(await history())).not.toMatch(/idiot|bastard/);
     await watcher.leave();
   });
 

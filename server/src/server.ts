@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'node:http';
-import { localFilter, type Moderator } from './chat/moderation.js';
+import type { AskGemini } from './ai/gemini.js';
+import { createModerator, type Moderator } from './chat/moderation.js';
 import type { Pool } from './db/pool.js';
 import { leaderboard, scorePredictions } from './db/predictions.js';
 import { createApp, type AppOptions } from './http/app.js';
@@ -19,7 +20,7 @@ export interface KrikbuzzServer {
 
 /** The API and the WebSocket hub on one port. Does not start the simulator. */
 export function createKrikbuzzServer(
-  options: Omit<AppOptions, 'bowlNow' | 'onChat' | 'moderate'> & { moderate?: Moderator },
+  options: Omit<AppOptions, 'bowlNow' | 'onChat' | 'moderate' | 'gemini'> & { moderate?: Moderator; gemini?: AskGemini | null },
 ): KrikbuzzServer {
   const hub = new Hub(options.pool);
 
@@ -43,7 +44,8 @@ export function createKrikbuzzServer(
 
   const app = createApp({
     ...options,
-    moderate: options.moderate ?? localFilter,
+    gemini: options.gemini ?? null,
+    moderate: options.moderate ?? createModerator(options.gemini ?? null),
     onChat: (message) => hub.sendExtra(message),
     bowlNow: async (matchId) => {
       const { ball } = await tick(options.pool, { matchId, intervalMs: 0 });

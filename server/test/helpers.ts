@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { migrate } from '../src/db/migrate.js';
 import { createPool, type Pool } from '../src/db/pool.js';
 import { ensureScriptPool } from '../src/db/scripts.js';
+import type { AskGemini } from '../src/ai/gemini.js';
 import type { Moderator } from '../src/chat/moderation.js';
 import type { BallMessage, LiveMessage } from '../src/protocol.js';
 import { createKrikbuzzServer, type KrikbuzzServer } from '../src/server.js';
@@ -26,11 +27,11 @@ export interface TestApp {
   stop: () => Promise<void>;
 }
 
-export async function startApp(database: Parameters<typeof databaseUrl>[0], moderate?: Moderator): Promise<TestApp> {
+export async function startApp(database: Parameters<typeof databaseUrl>[0], { moderate, gemini }: { moderate?: Moderator; gemini?: AskGemini } = {}): Promise<TestApp> {
   const pool = createPool(databaseUrl(database));
   await migrate(pool);
   await ensureScriptPool(pool, SCRIPTS);
-  const server = createKrikbuzzServer({ pool, jwtSecret: JWT_SECRET, trustProxy: 0, ...(moderate && { moderate }) });
+  const server = createKrikbuzzServer({ pool, jwtSecret: JWT_SECRET, trustProxy: 0, ...(moderate && { moderate }), ...(gemini && { gemini }) });
   await new Promise<void>((resolve) => server.http.listen(0, '127.0.0.1', resolve));
   const { port } = server.http.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;

@@ -67,11 +67,31 @@ Known effect: the demo never pauses, so when an innings or a match ends early, t
 | Assumption | Messages are 1 to 300 characters, and the latest 50 are loaded | Not in the brief. |
 | Choice | Chat skips a fan whose connection is far behind | Balls come first. Chat reloads on reconnect. |
 
-**Still to do: the AI part of moderation.** The brief requires AI moderation. Today only a local filter runs. It catches plain abuse in English and Hindi, common disguises, and insults or threats aimed at someone. It cannot judge context. The Gemini check goes after it, in `server/src/chat/moderation.ts`. We still have to decide whether a message is posted or refused when Gemini does not answer.
+| Choice | A short word list runs first, then Gemini judges the rest | The list is instant and free. Only Gemini can tell "we will kill you in the next over" from a real threat. |
+| Assumption | If Gemini is slow (4 seconds), down or out of quota, the word list's yes stands and the message is posted | The free tier can run out during a match, and refusing everything would close the chat. The cost is that abuse without swear words can get through at those times. |
+| Choice | If Gemini's own safety filter refuses to read a message, it is blocked | That is a verdict, not an outage. |
+
+## AI commentary (M6a)
+
+| | Decision | Why |
+| --- | --- | --- |
+| Choice | Lines for the 12 generated matches are written once, ahead of time, five overs in each call, and reused | One call per ball would be 34,000 a day. This is about 100 calls in total. Google does not publish the free limits. Users report about 15 calls a minute and 500 a day. |
+| Choice | It runs apart from the simulator, one call every 10 seconds, starting with the balls about to be bowled | A ball never waits for its line, and chat and questions keep most of the quota. |
+| Assumption | A ball whose line is not ready is sent without one, and the app still shows what happened. The stored ball gets its line later | "Never blocking the live feed." This affects the first balls after the very first start, or a long Gemini outage. |
+| Choice | Gemini gets only who bowled, who faced and what happened, and may not use figures | It cannot get a total wrong if it never gives one. |
+| Choice | Code checks every line, and refuses figures, people who were not involved, outcomes that did not happen, and shots or directions we have no data for | A prompt alone is not a guarantee. Refused lines are asked for again, up to 5 times. It is a word check, so it can miss a subtle claim. |
+
+## Ask the match (M6b)
+
+| | Decision | Why |
+| --- | --- | --- |
+| Choice | Code writes every answer from stored balls. Gemini only says which of 17 topics a question is about, and which player, team or over | It has no way to put a number in an answer. It could still misread a question, so answers name the player, team or over they are about. |
+| Choice | The most common questions are recognised without Gemini | They are instant, use no quota, and work when Gemini is down. |
+| Assumption | Questions are about the match being played. Of earlier matches, only the last result is available | "From your stored data" could mean every past match. This is the simplest useful reading. |
+| Assumption | What the data cannot answer gets a normal 200 with an answer that says so | The contract has only `answer`. |
+| Assumption | No login is needed, and one address can ask 20 questions a minute | The same as watching. The limit protects the quota. |
 
 ## Planned, not built yet
 
-- **Commentary (M6a):** Gemini writes one line for each ball of the 12 generated matches, one call per over, and we save and reuse them. The free tier cannot cover 34,000 balls a day. It runs apart from the live feed.
-- **Ask the match (M6b):** code works out every number from stored balls. Gemini only helps to understand unusual questions. Anything the data cannot answer is refused.
 - **Bonus:** a scorecard that works offline.
 - **Hosting:** not chosen yet. A server that sleeps when idle would stop the demo match.

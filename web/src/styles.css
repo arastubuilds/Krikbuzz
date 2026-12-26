@@ -198,6 +198,14 @@ abbr { text-decoration: none; }
 .messages li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .messages .from { font-size: 0.9rem; color: var(--ink-dim); }
 .messages .mine b { color: var(--ink); }
+.try { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.try button { min-height: 44px; padding: 0 14px; border: 1px solid #7f8d85; border-radius: 22px; background: var(--card); font-size: 0.95rem; }
+.try button:disabled { opacity: 0.6; cursor: default; }
+.answers { margin-top: 4px; }
+.answers li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.answers li:first-child { border-top: 0; }
+.answers .asked { color: var(--ink-dim); font-size: 0.95rem; }
+
 .feed-over h3 {
   display: flex;
   justify-content: space-between;

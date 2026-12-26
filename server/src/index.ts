@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { startCommentary } from './ai/commentary.js';
+import { createGemini } from './ai/gemini.js';
 import { loadConfig } from './config.js';
 import { migrate } from './db/migrate.js';
 import { createPool } from './db/pool.js';
@@ -24,10 +26,14 @@ const added = await ensureScriptPool(pool, SCRIPTS);
 if (added) console.log(`generated ${added} matches`);
 await ensureMatch(pool, DEMO_MATCH, 'Krikbuzz Live Demo');
 
+const gemini = config.GEMINI_API_KEY ? createGemini(config.GEMINI_API_KEY, config.GEMINI_MODEL) : null;
+if (!gemini) console.warn('GEMINI_API_KEY is not set, so there is no commentary, and chat is checked by the word list only');
+
 const server = createKrikbuzzServer({
   pool,
   jwtSecret: config.JWT_SECRET,
   trustProxy: config.TRUST_PROXY,
+  gemini,
   webRoot: existsSync(WEB_ROOT) ? WEB_ROOT : undefined,
 });
 await new Promise<void>((resolve, reject) => {
@@ -46,6 +52,8 @@ const simulator = startSimulator(
 );
 console.log(`simulating match "${DEMO_MATCH}", one ball every ${config.BALL_INTERVAL_MS} ms`);
 
+const commentary = gemini && startCommentary(pool, gemini, DEMO_MATCH);
+
 /** One line per over, plus wickets and results. */
 function logHighlights(b: BallMessage): void {
   if (!b.endsOver && !b.wicket) return;
@@ -58,7 +66,7 @@ let stopping = false;
 async function shutdown(): Promise<void> {
   if (stopping) return;
   stopping = true;
-  await simulator.stop();
+  await Promise.all([simulator.stop(), commentary?.stop()]);
   await server.close();
   await Promise.all([pool.end(), simulatorPool.end()]);
 }

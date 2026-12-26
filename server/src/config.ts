@@ -6,6 +6,9 @@ const schema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(4000),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(2800).default(2500),
+  /** Without a key the match, chat and common questions still work, but nothing is written or checked by AI. */
+  GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
 });
 
 export type Config = z.infer<typeof schema>;

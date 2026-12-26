@@ -88,11 +88,11 @@ export function createAuth(pool: Pool, jwtSecret: string): Auth {
   return { router, requireUser, requireAdmin: [requireUser, adminOnly] };
 }
 
-function limit(options: Parameters<typeof rateLimit>[0]): RequestHandler {
+export function limit(options: Parameters<typeof rateLimit>[0]): RequestHandler {
   return rateLimit({
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    handler: (_req, _res, next) => next(new HttpError(429, 'too many attempts, try again later')),
+    handler: (_req, _res, next) => next(new HttpError(429, 'too many tries, wait a little and try again')),
     ...options,
   });
 }

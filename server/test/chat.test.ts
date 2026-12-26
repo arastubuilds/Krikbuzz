@@ -1,30 +1,47 @@
-import { describe, expect, it } from 'vitest';
-import { inOrder, localFilter } from '../src/chat/moderation.js';
+import { describe, expect, it, vi } from 'vitest';
+import { BlockedByGemini, type AskGemini } from '../src/ai/gemini.js';
+import { createModerator, localFilter } from '../src/chat/moderation.js';
 import { RateLimit } from '../src/chat/rate-limit.js';
 
-describe('the local filter', () => {
+describe('the word list', () => {
   it.each([
-    'What a shot! 4 runs!!', 'Kohli killed it today', 'That was a stupid run out', 'Pakistan need 40', 'Scunthorpe', 'classic assessment by Alastair Cook',
-    'a chink in his armour', 'you beauty', 'are you watching this?', 'short leg is in', 'we will kill this chase', 'Shitanshu bowls next', 'क्या शॉट है!', 'chutney', '0-5 for me', 'I a m here',
+    'What a shot! 4 runs!!', 'we will kill you in the next over', 'That was a stupid run out', 'Pakistan need 40', 'Scunthorpe',
+    'classic assessment by Alastair Cook', 'Shitanshu bowls next', 'क्या शॉट है!', 'chutney', '0-5 for me',
   ])('allows "%s"', (text) => {
     expect(localFilter(text)).toBe(true);
   });
 
-  it.each([
-    'fuck off', 'FUCKING hell', 'f.u.c.k you', 'f u c k', 'f*ck this', 'sh1t', 'b!tch', 'biiiitch', 'fuuuuuck', 'fück', 'you are an idiot', "you're such a loser",
-    'I will kill you', "I'm going to kill you", 'kys', 'madarchod', 'behenchod', 'chutiya', 'bhosdike', 'मादरचोद', 'चूतिया है तू', 'भोसड़ी के', 'भोसडीके', 'हरामज़ादा', 'fu\u200bck',
-  ])('blocks "%s"', (text) => {
-    expect(localFilter(text)).toBe(false);
-  });
+  it.each(['fuck off', 'FUCKING hell', 'sh1t', 'b!tch', 'fück', 'fu\u200bck', 'madarchod', 'behenchod', 'chutiya', 'bhosdike', 'मादरचोद', 'चूतिया है तू', 'भोसड़ी के', 'भोसडीके'])(
+    'blocks "%s"',
+    (text) => {
+      expect(localFilter(text)).toBe(false);
+    },
+  );
 });
 
-it('asks later moderators only when earlier ones allow the message', async () => {
-  const asked: string[] = [];
-  const moderate = inOrder(localFilter, async (text) => (asked.push(text), text !== 'subtle abuse'));
-  expect(await moderate('fuck off')).toBe(false);
-  expect(await moderate('subtle abuse')).toBe(false);
-  expect(await moderate('nice ball')).toBe(true);
-  expect(asked).toEqual(['subtle abuse', 'nice ball']);
+describe('moderation', () => {
+  it('asks Gemini only about messages the word list allows', async () => {
+    const asked: string[] = [];
+    const gemini: AskGemini = async ({ input, schema }) => {
+      asked.push((JSON.parse(input) as { message: string }).message);
+      return schema.parse({ abusive: input.includes('subtle') });
+    };
+    const moderate = createModerator(gemini);
+    expect(await moderate('fuck off')).toBe(false);
+    expect(await moderate('subtle abuse')).toBe(false);
+    expect(await moderate('nice ball')).toBe(true);
+    expect(asked).toEqual(['subtle abuse', 'nice ball']);
+  });
+
+  it('falls back to the word list when Gemini does not answer, but not when it refuses the text', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down = createModerator(() => Promise.reject(new Error('quota')));
+    expect(await down('nice ball')).toBe(true);
+    expect(await down('fuck off')).toBe(false);
+    expect(await createModerator(() => Promise.reject(new BlockedByGemini('safety')))('vile')).toBe(false);
+    expect(await createModerator(null)('nice ball')).toBe(true);
+    errors.mockRestore();
+  });
 });
 
 describe('the rate limit', () => {
