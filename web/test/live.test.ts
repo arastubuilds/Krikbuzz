@@ -129,6 +129,7 @@ it('keeps trying while the server cannot be reached', async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(FakeSocket.opened).toHaveLength(1);
   offline = false;
+  await vi.advanceTimersByTimeAsync(8_000); // The longest wait between tries.
   await connected(2);
   expect(live.getState().connection).toBe('live');
 });
