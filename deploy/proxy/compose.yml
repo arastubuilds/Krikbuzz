@@ -1,0 +1,27 @@
+# One Caddy for every project on the server. It gets and renews the HTTPS certificates.
+# Each project joins the "web" network and adds a file to /srv/proxy/sites.
+name: proxy
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - data:/data
+      - config:/config
+    networks: [web]
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+networks:
+  web:
+    external: true
+volumes:
+  data:
+  config:

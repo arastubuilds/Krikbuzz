@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
-    "admin:grant": "tsx --env-file-if-exists=../.env scripts/grant-admin.ts",
+    "admin:grant": "tsx --env-file-if-exists=../.env src/grant-admin.ts",
     "check:realtime": "tsx scripts/check-realtime.ts"
   },
   "dependencies": {

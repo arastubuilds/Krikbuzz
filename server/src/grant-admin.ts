@@ -1,6 +1,6 @@
 /** Makes an existing user an admin: pnpm admin:grant someone@example.com */
-import { createPool } from '../src/db/pool.js';
-import { grantAdmin } from '../src/db/users.js';
+import { createPool } from './db/pool.js';
+import { grantAdmin } from './db/users.js';
 
 const email = process.argv[2];
 if (!email || !process.env.DATABASE_URL) {

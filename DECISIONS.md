@@ -93,4 +93,4 @@ Known effect: the demo never pauses, so when an innings or a match ends early, t
 ## Planned, not built yet
 
 - **Bonus:** a scorecard that works offline.
-- **Hosting:** not chosen yet. A server that sleeps when idle would stop the demo match.
+- **Hosting:** the setup is in `deploy/`: one always-on server running Docker, with Caddy for HTTPS. It is not live yet.
