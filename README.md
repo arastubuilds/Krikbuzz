@@ -31,7 +31,7 @@ To make an admin, sign up in the app, then run `pnpm admin:grant <email>`. Signu
 
 ## Deploy
 
-You need a fresh Ubuntu 24.04 server that lets you in as root with an SSH key.
+You need a fresh Ubuntu 24.04 server that lets you in with an SSH key, as root or as `ubuntu` (AWS). Ports 22, 80 and 443 must be open.
 
 ```sh
 deploy/deploy.sh <server ip>            # https://krikbuzz.<ip, with dashes>.sslip.io
@@ -41,7 +41,7 @@ deploy/deploy.sh <server ip> <domain>   # once the domain points at the server
 It sends the current commit, installs Docker, makes the secrets, and starts everything. Run it again with the same address to update. The match carries on from the next ball. `SSH_KEY=<file>` picks a key. `GEMINI_API_KEY` is copied from your `.env`.
 
 - Settings are in `/srv/krikbuzz/.env` on the server. Keep that file: the database password is in it.
-- To make an admin: `ssh root@<server ip> docker exec krikbuzz-live-app-1 node dist/grant-admin.js <email>`.
+- To make an admin: `ssh <root or ubuntu>@<server ip> sudo docker exec krikbuzz-live-app-1 node dist/grant-admin.js <email>`.
 - To host another project, run it in Docker on the `web` network with no published ports, and add a file like `/srv/proxy/sites/krikbuzz.caddy`. Then run `docker exec proxy-caddy-1 caddy reload --config /etc/caddy/Caddyfile`.
 
 ## API
