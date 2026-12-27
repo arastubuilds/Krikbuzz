@@ -67,14 +67,14 @@ Known effect: the demo never pauses, so when an innings or a match ends early, t
 | Assumption | Messages are 1 to 300 characters, and the latest 50 are loaded | Not in the brief. |
 | Choice | Chat skips a fan whose connection is far behind | Balls come first. Chat reloads on reconnect. |
 | Choice | A short word list runs first, then Gemini judges the rest | The list is instant and free. Only Gemini can tell "we will kill you in the next over" from a real threat. |
-| Assumption | If Gemini is slow (4 seconds), down or out of quota, the word list's yes stands and the message is posted | The free tier can run out during a match, and refusing everything would close the chat. The cost is that abuse without swear words can get through at those times. |
+| Assumption | If Gemini is slow (5 seconds), down or out of quota, the word list's yes stands and the message is posted | The free tier can run out during a match, and refusing everything would close the chat. The cost is that abuse without swear words can get through at those times. |
 | Choice | If Gemini's own safety filter refuses to read a message, it is blocked | That is a verdict, not an outage. |
 
 ## AI commentary (M6a)
 
 | | Decision | Why |
 | --- | --- | --- |
-| Choice | Lines for the 12 generated matches are written once, ahead of time, five overs in each call, and reused | One call per ball would be 34,000 a day. This is about 100 calls in total. Google does not publish the free limits. Users report about 15 calls a minute and 500 a day. |
+| Choice | Lines for the 12 generated matches are written once, ahead of time, five overs in each call, and reused | One call per ball would be 34,000 a day. This is about 100 calls in total, plus some for refused lines. A new database needs them again. Google does not publish the free limits. Users report about 15 calls a minute and 500 a day. |
 | Choice | It runs apart from the simulator, one call every 10 seconds, starting with the balls about to be bowled | A ball never waits for its line, and chat and questions keep most of the quota. |
 | Assumption | A ball whose line is not ready is sent without one, and the app still shows what happened. The stored ball gets its line later | "Never blocking the live feed." This affects the first balls after the very first start, or a long Gemini outage. |
 | Choice | Gemini gets only who bowled, who faced and what happened, and may not use figures | It cannot get a total wrong if it never gives one. |

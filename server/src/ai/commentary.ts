@@ -7,20 +7,22 @@ import { TEAMS } from '../engine/teams.js';
 import type { BallEvent } from '../engine/types.js';
 import type { AskGemini } from './gemini.js';
 
-/** One call covers this many overs. The 12 matches then need about 100 calls in all, once. */
+/** One call covers this many overs. The 12 matches then need about 100 calls in all, once, and some more for refused lines. */
 const OVERS_PER_CALL = 5;
 /** Leaves most of the free tier's requests per minute to chat and questions. */
 const PAUSE_MS = 10_000;
 const MAX_PAUSE_MS = 15 * 60_000;
 const MAX_TRIES = 5;
 
-const RULES = `You write live cricket commentary. You get a list of balls. Write one lively line of 5 to 18 words for each, and return its id with it.
+const RULES = `You write live cricket commentary. You get a list of balls. Write one line of 5 to 18 words for each, and return its id with it.
+Sound like an excited TV commentator, not a scorer. The app already shows "bowler to batter, result" above your line, so never open with "X bowls to Y" and don't just restate the result. React to it: the mood, the crowd, the contest, the relief or the pain. Use one name, or none.
 Use only what the ball's data says: who bowled, who faced, what happened, and any note. Nothing else is known.
-- Never describe the shot, where the ball went, or the kind of delivery. The data does not say.
-- Never use digits, scores, totals, records or milestones. "four", "six" and "single" are fine when that is what happened.
-- Each line stands alone. Never mention any other ball, earlier or later.
+- Never describe the shot, where the ball went, how it was caught, or the kind of delivery. The data does not say. So no nudges, clips, pushes, gaps, edges or beaten bats.
+- Never say it is a player's or an over's first or last ball, or that someone gets off the mark.
+- Never use digits, scores, totals, records or milestones. "single", "two", "four" and "six" are fine when that is what happened.
+- Each line stands alone. Never mention any other ball, earlier or later, so never say "another" or "again".
 - Name only people listed for that ball, spelled the same way.
-- Vary the wording from line to line.`;
+- Vary the openings and the wording from line to line.`;
 
 const answer = z.object({ lines: z.array(z.object({ id: z.number(), line: z.string() })) });
 
@@ -45,14 +47,15 @@ const NAMES = TEAMS.flatMap((t) => t.players.map((p) => p.name));
 
 /** Words that claim something, and when the claim is true. */
 const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
-  [/\d|\b(?:two|five|seven|eight|nine|ten|eleven|twelve|fifty|half[- ]century|century|hundred|hat[- ]?trick|maiden|milestone)\b/i, () => false],
+  [/\d|\b(?:five|seven|eight|nine|ten|eleven|twelve|fifty|half[- ]century|century|hundred|hat[- ]?trick|maiden|milestone)\b/i, () => false],
   // Not in the data: the shot, the direction, the delivery, or any other ball.
-  [/\b(?:covers?|mid-?(?:wicket|on|off)|square|fine leg|third man|long[- ]o[nf]f?|point|slips?|gully|driv(?:e|es|en)|pull(?:s|ed)?|cuts?|sweeps?|swept|flick(?:s|ed)?|hook(?:s|ed)?|edge[sd]?|yorker|bouncer|full toss|googly|spin(?:s|ning)?|swing(?:s|ing)?|short ball|off stump|leg stump)\b/i, () => false],
+  [/\b(?:covers?|mid-?(?:wicket|on|off)|square|fine leg|third man|long[- ]o[nf]f?|point|slips?|gully|driv(?:e|es|en)|pull(?:s|ed)?|cuts?|sweeps?|swept|flick(?:s|ed)?|hook(?:s|ed)?|edge[sd]?|yorker|bouncer|full toss|googly|spin(?:s|ning)?|swing(?:s|ing)?|short ball|off stump|leg stump|nudg(?:e|es|ed)|clip(?:s|ped)?|pok(?:e|es|ed)|push(?:es|ed)?|gap|fence|deep|beat(?:s|en)?|off the mark|first|start(?:s|ed)?|opens?|appeal|infield|placement|throw)\b/i, () => false],
   [/\b(?:another|again|back[- ]to[- ]back|consecutive|in a row|next ball|previous|last ball)\b/i, (b) => b.endsInnings],
   [/\b(?:fours?|boundary)\b/i, (b) => b.boundary],
   [/\bfours?\b/i, (b) => b.runs.batter === 4],
   [/\b(?:six(?:es)?|maximum)\b/i, (b) => b.boundary && b.runs.batter === 6],
-  [/\bsingle\b/i, (b) => b.runs.total === 1 && b.legal],
+  [/\b(?:single|one run)\b/i, (b) => b.runs.total === 1 && b.legal],
+  [/\b(?:two|couple|brace)\b/i, (b) => b.runs.total === 2],
   [/\bthree\b/i, (b) => b.runs.total === 3],
   [/\bdot\b|\bno runs?\b/i, (b) => b.runs.total === 0],
   [/\b(?:out|wickets?|dismiss\w*|departs?|gone|lbw|caught|stumped|run[- ]out)\b/i, (b) => b.wicket !== null],
@@ -60,7 +63,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\bno[- ]balls?\b/i, (b) => b.runs.noBalls > 0],
   [/\bfree hit\b/i, (b) => b.freeHit],
   [/\bbyes?\b/i, (b) => b.runs.byes + b.runs.legByes > 0],
-  [/\b(?:win|wins|won|victory)\b/i, (b) => b.result !== null],
+  [/\b(?:wins? (?:it|the match|the game)|won|victory)\b/i, (b) => b.result !== null],
 ];
 
 /** A line may only name people in the ball and claim what happened. Anything doubtful is refused, which costs only a retry. */
@@ -99,8 +102,12 @@ export function startCommentary(pool: Pool, gemini: AskGemini, matchId: string, 
         const written = new Set(lines.map((l) => l.idx));
         block.balls = block.balls.filter((b) => !written.has(b.idx));
         block.tries += 1;
-        if (block.balls.length && block.tries < MAX_TRIES) blocks.push(block);
-        else if (block.balls.length) console.error(`gave up on commentary for ${block.balls.length} balls until the next restart`);
+        if (block.balls.length && block.tries < MAX_TRIES) {
+          // Refused lines of one match share a call, to save quota.
+          const others = blocks.find((b) => b.tries === block.tries && b.balls[0]!.scriptId === block.balls[0]!.scriptId && b.balls.length + block.balls.length <= 40);
+          if (others) others.balls = [...others.balls, ...block.balls].sort((a, b) => a.idx - b.idx);
+          else blocks.push(block);
+        } else if (block.balls.length) console.error(`gave up on commentary for ${block.balls.length} balls until the next restart`);
       } catch (err) {
         if (stopping.signal.aborted) return;
         failures += 1;

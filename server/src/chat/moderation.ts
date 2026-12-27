@@ -48,7 +48,7 @@ export function createModerator(gemini: AskGemini | null): Moderator {
     if (!(await localFilter(text))) return false;
     if (!gemini) return true;
     try {
-      return !(await gemini({ rules: RULES, input: JSON.stringify({ message: text }), schema: verdict, timeoutMs: 4_000 })).abusive;
+      return !(await gemini({ rules: RULES, input: JSON.stringify({ message: text }), schema: verdict, timeoutMs: 5_000 })).abusive;
     } catch (err) {
       if (err instanceof BlockedByGemini) return false;
       console.error('chat was checked by the word list only:', err instanceof Error ? err.message : err);
