@@ -14,6 +14,7 @@ Each entry is marked:
 | --- | --- | --- |
 | Choice | React, Node with TypeScript, Postgres, native WebSockets (`ws`) | From the brief's suggested list. One language, and scoring rules shared by server and client. |
 | Choice | Gemini Flash Lite on the free tier for all AI | No cost. Its request limits shape the AI plan below. |
+| Choice | One always-on server runs everything in Docker, with Caddy for HTTPS | A server that sleeps when idle would stop the demo match. |
 | Choice | Redis scaling (G1) and innings summaries (G2) come last | They are "good to have" and have no points listed. |
 
 ## Match and live feed (M2, M3)
@@ -93,4 +94,3 @@ Known effect: the demo never pauses, so when an innings or a match ends early, t
 ## Planned, not built yet
 
 - **Bonus:** a scorecard that works offline.
-- **Hosting:** the setup is in `deploy/`: one always-on server running Docker, with Caddy for HTTPS. It is not live yet.
